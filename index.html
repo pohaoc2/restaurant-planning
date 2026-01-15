@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Foodie Pro</title>
+    <meta name="theme-color" content="#4F46E5">
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        [v-cloak] { display: none; }
+        .flip-card { height: 420px; perspective: 1000px; cursor: pointer; }
+        .flip-card-inner { position: relative; width: 100%; height: 100%; transition: transform 0.6s; transform-style: preserve-3d; }
+        .flipped .flip-card-inner { transform: rotateY(180deg); }
+        .front, .back { position: absolute; width: 100%; height: 100%; -webkit-backface-visibility: hidden; backface-visibility: hidden; border-radius: 1.5rem; overflow: hidden; }
+        .back { background-color: #4F46E5; color: white; transform: rotateY(180deg); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 24px; }
+        .front { background: white; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); border: 1px solid #f3f4f6; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans">
+
+<div id="app" class="max-w-7xl mx-auto px-4 py-8" v-cloak>
+    <!-- Header -->
+    <div class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 text-center md:text-left">
+        <div>
+            <h1 class="text-4xl font-black text-indigo-700 tracking-tight">{{ t.title }}</h1>
+            <p class="text-gray-500 text-sm mt-1">{{ t.subtitle }}</p>
+        </div>
+        <div class="flex gap-2">
+            <button @click="sortOrder = sortOrder === 'asc' ? 'desc' : 'asc'" class="bg-white border border-gray-200 px-4 py-2 rounded-xl shadow-sm hover:bg-gray-50 text-sm font-bold">
+                {{ t.sortPrice }}: {{ sortOrder === 'asc' ? '↑' : '↓' }}
+            </button>
+            <button @click="toggleLang" class="bg-indigo-600 text-white px-6 py-2 rounded-xl shadow-lg hover:bg-indigo-700 font-bold">
+                {{ lang === 'zh' ? 'EN' : '中文' }}
+            </button>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8 bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+        <!-- City Filter -->
+        <div>
+            <label class="block text-[10px] font-black text-indigo-400 uppercase mb-2 tracking-widest">{{ t.city }}</label>
+            <select v-model="filter.city" @change="filter.region = ''" class="w-full bg-gray-50 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500">
+                <option value="">{{ t.all }}</option>
+                <option v-for="c in availableCities" :value="c">{{ c }}</option>
+            </select>
+        </div>
+        <!-- Region Filter (Dynamic) -->
+        <div>
+            <label class="block text-[10px] font-black text-indigo-400 uppercase mb-2 tracking-widest">{{ t.region }}</label>
+            <select v-model="filter.region" class="w-full bg-gray-50 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500">
+                <option value="">{{ t.all }}</option>
+                <option v-for="r in availableRegions" :value="r">{{ r }}</option>
+            </select>
+        </div>
+        <!-- Cuisine Filter -->
+        <div>
+            <label class="block text-[10px] font-black text-indigo-400 uppercase mb-2 tracking-widest">{{ t.cuisine }}</label>
+            <select v-model="filter.cuisine" class="w-full bg-gray-50 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500">
+                <option value="">{{ t.all }}</option>
+                <option v-for="c in availableCuisines" :value="c">{{ c }}</option>
+            </select>
+        </div>
+        <!-- Meal Time Filter -->
+        <div>
+            <label class="block text-[10px] font-black text-indigo-400 uppercase mb-2 tracking-widest">{{ t.mealTime }}</label>
+            <select v-model="filter.mealTime" class="w-full bg-gray-50 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500">
+                <option value="">{{ t.all }}</option>
+                <option value="breakfast">{{ t.breakfast }}</option>
+                <option value="lunch">{{ t.lunch }}</option>
+                <option value="dinner">{{ t.dinner }}</option>
+            </select>
+        </div>
+        <!-- Price Filter -->
+        <div>
+            <label class="block text-[10px] font-black text-indigo-400 uppercase mb-2 tracking-widest">{{ t.price }}</label>
+            <select v-model="filter.price" class="w-full bg-gray-50 border-none rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500">
+                <option value="">{{ t.all }}</option>
+                <option value="$">$</option><option value="$$">$$</option>
+                <option value="$$$">$$$</option><option value="$$$$">$$$$</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+        <div v-for="res in sortedRestaurants" :key="res.id" class="flip-card" :class="{ flipped: flippedCards.includes(res.id) }" @click="toggleFlip(res.id)">
+            <div class="flip-card-inner">
+                <!-- Front -->
+                <div class="front p-6 flex flex-col justify-between text-left">
+                    <div>
+                        <div class="flex justify-between items-center mb-4">
+                            <span class="bg-indigo-100 text-indigo-700 text-[10px] font-black px-2 py-1 rounded-full uppercase">{{ res.city[lang] }}</span>
+                            <span class="text-green-600 font-black">{{ res.price }}</span>
+                        </div>
+                        <h2 class="text-xl font-bold text-gray-800 mb-1">{{ res.name[lang] }}</h2>
+                        <p class="text-xs text-indigo-500 font-medium mb-4">{{ res.region[lang] }} · {{ res.cuisine[lang] }}</p>
+                        <div class="space-y-2 text-xs text-gray-500 border-t pt-4">
+                            <p>📍 {{ res.address }}</p>
+                            <p>🕒 {{ res.hours }}</p>
+                        </div>
+                    </div>
+                    <div class="mt-6">
+                        <div class="flex gap-2 mb-3 text-[9px] font-bold text-gray-400">
+                            <span :class="res.hh ? 'text-green-500' : ''">● HH</span>
+                            <span :class="res.booking ? 'text-green-500' : ''">● {{ t.res }}</span>
+                        </div>
+                        <a :href="getMapLink(res)" target="_blank" @click.stop class="block w-full text-center py-3 bg-gray-900 text-white rounded-xl font-black text-xs hover:bg-indigo-600 transition">GOOGLE MAPS</a>
+                    </div>
+                </div>
+                <!-- Back -->
+                <div class="back shadow-2xl">
+                    <img :src="getFoodImage(res)" class="absolute inset-0 w-full h-full object-cover opacity-30">
+                    <div class="relative z-10 text-center">
+                        <p class="text-[10px] font-bold uppercase tracking-widest mb-2 opacity-70">{{ t.dish }}</p>
+                        <h3 class="text-2xl font-black mb-4 px-4">{{ res.dish[lang] }}</h3>
+                        <div class="w-10 h-1 bg-white mx-auto rounded-full opacity-50"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+<script>
+const { createApp } = Vue
+
+createApp({
+    data() {
+        return {
+            lang: 'zh',
+            flippedCards: [],
+            sortOrder: 'asc',
+            filter: { city: '', region: '', cuisine: '', price: '', mealTime: '' },
+            translations: {
+                zh: { title: '全球老饕指南', subtitle: '精選城市必吃餐廳', city: '城市', region: '地區', cuisine: '菜系', price: '價位', all: '全部', dish: '招牌推薦', res: '訂位', mealTime: '餐期', breakfast: '早餐', lunch: '午餐', dinner: '晚餐', sortPrice: '價格排序' },
+                en: { title: 'Gourmet Guide', subtitle: 'World top restaurants', city: 'City', region: 'Region', cuisine: 'Cuisine', price: 'Price', all: 'All', dish: 'Signature', res: 'Booking', mealTime: 'Meal Time', breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', sortPrice: 'Price Sort' }
+            },
+            restaurants: [
+                // Seattle 20
+                { id: 1, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Thai Tom', en:'Thai Tom'}, region: {zh:'大學區', en:'U-District'}, cuisine: {zh:'泰式', en:'Thai'}, price: '$', dish: {zh:'炒河粉', en:'Pad Thai'}, hh: false, booking: false, hours: '11:30-21:00', address: '4543 University Way NE' },
+                { id: 2, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Ishoni Yakiniku', en:'Ishoni Yakiniku'}, region: {zh:'國會山', en:'Capitol Hill'}, cuisine: {zh:'燒肉', en:'Japanese BBQ'}, price: '$$$', dish: {zh:'和牛拼盤', en:'Wagyu Set'}, hh: true, booking: true, hours: '16:00-22:00', address: '611 Broadway E' },
+                { id: 3, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Rondo Japanese', en:'Rondo Japanese'}, region: {zh:'國會山', en:'Capitol Hill'}, cuisine: {zh:'日式', en:'Japanese'}, price: '$$', dish: {zh:'拌麵', en:'Mazesoba'}, hh: true, booking: true, hours: '11:30-21:30', address: '224 Broadway E' },
+                { id: 4, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Kobuta & Ookami', en:'Kobuta & Ookami'}, region: {zh:'國會山', en:'Capitol Hill'}, cuisine: {zh:'炸豬排', en:'Katsu'}, price: '$$', dish: {zh:'極厚豬排', en:'Pork Katsu'}, hh: false, booking: true, hours: '11:30-21:00', address: '121 Broadway E' },
+                { id: 5, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Portage Bay Cafe', en:'Portage Bay Cafe'}, region: {zh:'大學區', en:'U-District'}, cuisine: {zh:'早午餐', en:'Brunch'}, price: '$$', dish: {zh:'藍莓鬆餅', en:'Berry Pancakes'}, hh: false, booking: true, hours: '08:00-14:00', address: '4130 Roosevelt Way NE' },
+                { id: 6, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Salt and Straw', en:'Salt and Straw'}, region: {zh:'國會山', en:'Capitol Hill'}, cuisine: {zh:'冰淇淋', en:'Ice Cream'}, price: '$', dish: {zh:'海鹽焦糖', en:'Sea Salt'}, hh: false, booking: false, hours: '11:00-23:00', address: '714 E Pike St' },
+                { id: 7, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'MariPili Tapas Bar', en:'MariPili Tapas Bar'}, region: {zh:'國會山', en:'Capitol Hill'}, cuisine: {zh:'西班牙', en:'Spanish'}, price: '$$$', dish: {zh:'燒烤章魚', en:'Octopus'}, hh: true, booking: true, hours: '16:00-22:00', address: '1117 12th Ave' },
+                { id: 8, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'橋林火鍋', en:'Qiao Lin Hotpot'}, region: {zh:'市中心', en:'Downtown'}, cuisine: {zh:'火鍋', en:'Hotpot'}, price: '$$$', dish: {zh:'麻辣鍋', en:'Spicy Pot'}, hh: false, booking: true, hours: '11:30-22:00', address: '1510 7th Ave' },
+                { id: 9, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Le Pichet', en:'Le Pichet'}, region: {zh:'市中心', en:'Downtown'}, cuisine: {zh:'法式', en:'French'}, price: '$$', dish: {zh:'烤雞', en:'Roast Chicken'}, hh: false, booking: true, hours: '11:00-21:00', address: '1933 1st Ave' },
+                { id: 10, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Pink Door', en:'The Pink Door'}, region: {zh:'派克市場', en:'Pike Place'}, cuisine: {zh:'義式', en:'Italian'}, price: '$$$', dish: {zh:'千層麵', en:'Lasagna'}, hh: true, booking: true, hours: '11:30-23:00', address: '1919 Post Alley' },
+                { id: 11, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Fogo de Chão', en:'Fogo de Chão'}, region: {zh:'市中心', en:'Downtown'}, cuisine: {zh:'巴西烤肉', en:'Steakhouse'}, price: '$$$$', dish: {zh:'牛肉切片', en:'Picanha'}, hh: true, booking: true, hours: '11:00-22:00', address: '402 University St' },
+                { id: 12, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Barolo Ristorante', en:'Barolo Ristorante'}, region: {zh:'貝爾敦', en:'Belltown'}, cuisine: {zh:'義式', en:'Italian'}, price: '$$$', dish: {zh:'松露麵', en:'Truffle Pasta'}, hh: true, booking: true, hours: '16:00-23:00', address: '1940 Westlake Ave' },
+                { id: 13, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Toulouse Petit', en:'Toulouse Petit'}, region: {zh:'安妮皇后', en:'Queen Anne'}, cuisine: {zh:'克里奧爾', en:'Creole'}, price: '$$$', dish: {zh:'貝涅餅', en:'Beignets'}, hh: true, booking: true, hours: '09:00-24:00', address: '601 Queen Anne Ave N' },
+                { id: 14, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Kin Len Thai', en:'Kin Len Thai'}, region: {zh:'費蒙特', en:'Fremont'}, cuisine: {zh:'泰式', en:'Thai'}, price: '$$', dish: {zh:'泰式街頭食', en:'Street Food'}, hh: true, booking: true, hours: '11:00-22:00', address: '3517 Fremont Ave N' },
+                { id: 15, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Pink Salt', en:'Pink Salt'}, region: {zh:'木蘭區', en:'Magnolia'}, cuisine: {zh:'秘魯', en:'Peruvian'}, price: '$$$', dish: {zh:'Lomo Saltado', en:'Lomo Saltado'}, hh: true, booking: true, hours: '16:00-21:00', address: '3322 W McGraw St' },
+                { id: 16, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Asadero Ballard', en:'Asadero Ballard'}, region: {zh:'巴拉德', en:'Ballard'}, cuisine: {zh:'墨西哥', en:'Mexican'}, price: '$$$', dish: {zh:'和牛烤肉', en:'Wagyu BBQ'}, hh: false, booking: false, hours: '11:00-22:00', address: '5405 Leary Ave NW' },
+                { id: 17, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Ray\'s Boathouse', en:'Ray\'s Boathouse'}, region: {zh:'巴拉德', en:'Ballard'}, cuisine: {zh:'海鮮', en:'Seafood'}, price: '$$$$', dish: {zh:'烤鮭魚', en:'Grilled Salmon'}, hh: true, booking: true, hours: '11:30-21:00', address: '6049 Seaview Ave NW' },
+                { id: 18, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Phở Số 1', en:'Phở Số 1'}, region: {zh:'國際區', en:'ID'}, cuisine: {zh:'越南', en:'Vietnamese'}, price: '$', dish: {zh:'生牛肉河粉', en:'Beef Pho'}, hh: false, booking: false, hours: '10:00-20:00', address: '1207 S Jackson St' },
+                { id: 19, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'Onibaba', en:'Onibaba'}, region: {zh:'國際區', en:'ID'}, cuisine: {zh:'日式', en:'Japanese'}, price: '$', dish: {zh:'飯糰', en:'Onigiri'}, hh: false, booking: false, hours: '11:00-18:00', address: '516 S Jackson St' },
+                { id: 20, city: {zh:'西雅圖', en:'Seattle'}, name: {zh:'翠苑 Jade Garden', en:'Jade Garden'}, region: {zh:'國際區', en:'ID'}, cuisine: {zh:'飲茶', en:'Dim Sum'}, price: '$$', dish: {zh:'蝦餃', en:'Shrimp Dumpling'}, hh: false, booking: true, hours: '09:00-21:00', address: '424 7th Ave S' },
+                // Others
+                { id: 21, city: {zh:'台北', en:'Taipei'}, name: {zh:'鼎泰豐', en:'Din Tai Fung'}, region: {zh:'信義區', en:'Xinyi'}, cuisine: {zh:'中式', en:'Chinese'}, price: '$$', dish: {zh:'小籠包', en:'Xiao Long Bao'}, hh: false, booking: true, hours: '11:00-21:00', address: '台北市信義路二段194號' },
+                { id: 22, city: {zh:'台南', en:'Tainan'}, name: {zh:'文章牛肉湯', en:'Wen-Chang Beef'}, region: {zh:'安平區', en:'Anping'}, cuisine: {zh:'小吃', en:'Local Eats'}, price: '$', dish: {zh:'溫體牛肉湯', en:'Beef Soup'}, hh: false, booking: false, hours: '00:00-24:00', address: '台南市安平路590號' },
+                { id: 23, city: {zh:'溫哥華', en:'Vancouver'}, name: {zh:'Phnom Penh', en:'Phnom Penh'}, region: {zh:'唐人街', en:'Chinatown'}, cuisine: {zh:'越柬', en:'Viet-Cambodian'}, price: '$$', dish: {zh:'炸雞翅', en:'Chicken Wings'}, hh: false, booking: false, hours: '11:00-20:00', address: '244 E Georgia St' }
+            ]
+        }
+    },
+    computed: {
+        t() { return this.translations[this.lang] },
+        // 連動篩選邏輯：根據目前的城市過濾可選地區
+        availableCities() { return [...new Set(this.restaurants.map(r => r.city[this.lang]))].sort(); },
+        availableRegions() {
+            let list = this.filter.city ? this.restaurants.filter(r => r.city[this.lang] === this.filter.city) : this.restaurants;
+            return [...new Set(list.map(r => r.region[this.lang]))].sort();
+        },
+        availableCuisines() {
+            let list = this.filter.city ? this.restaurants.filter(r => r.city[this.lang] === this.filter.city) : this.restaurants;
+            return [...new Set(list.map(r => r.cuisine[this.lang]))].sort();
+        },
+        filteredRestaurants() {
+            return this.restaurants.filter(r => {
+                // 基礎條件篩選
+                const matchCity = !this.filter.city || r.city[this.lang] === this.filter.city;
+                const matchRegion = !this.filter.region || r.region[this.lang] === this.filter.region;
+                const matchCuisine = !this.filter.cuisine || r.cuisine[this.lang] === this.filter.cuisine;
+                const matchPrice = !this.filter.price || r.price === this.filter.price;
+                
+                // 餐期篩選邏輯
+                let matchTime = true;
+                if(this.filter.mealTime) {
+                    const times = r.hours.split('-').map(t => parseInt(t.split(':')[0]));
+                    const start = times[0], end = times[1] || 24;
+                    if(this.filter.mealTime === 'breakfast') matchTime = start < 11;
+                    if(this.filter.mealTime === 'lunch') matchTime = (start < 17 && end > 11);
+                    if(this.filter.mealTime === 'dinner') matchTime = end > 17 || start > 17;
+                }
+                return matchCity && matchRegion && matchCuisine && matchPrice && matchTime;
+            });
+        },
+        sortedRestaurants() {
+            const priceMap = { '$': 1, '$$': 2, '$$$': 3, '$$$$': 4 };
+            return [...this.filteredRestaurants].sort((a, b) => {
+                let res = priceMap[a.price] - priceMap[b.price];
+                return this.sortOrder === 'asc' ? res : -res;
+            });
+        }
+    },
+    methods: {
+        toggleLang() { this.lang = this.lang === 'zh' ? 'en' : 'zh'; this.filter = { city: '', region: '', cuisine: '', price: '', mealTime: '' }; },
+        toggleFlip(id) {
+            this.flippedCards.includes(id) ? this.flippedCards = this.flippedCards.filter(c => c !== id) : this.flippedCards.push(id);
+        },
+        getMapLink(res) {
+            return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(res.name.en + ' ' + res.address)}`;
+        },
+        getFoodImage(res) {
+            return `https://loremflickr.com/400/600/${res.cuisine.en.toLowerCase()},food/all?lock=${res.id}`;
+        }
+    }
+}).mount('#app')
+</script>
+</body>
+</html>
